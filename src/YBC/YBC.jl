@@ -397,45 +397,45 @@ function _phoenix_atlas_interp(table::YBCTable, Teff::dtype, logg::dtype)
 end
 function (table::YBCTable)(Teff::dtype, logg::dtype, Mdot::dtype)
     tables = table.tables
-    transitions = table.transitions
-    phoenix = transitions.phoenix # Transition region between phoenix and atlas9
-    wmbasic = transitions.wmbasic # Transition region between atlas9 and wmbasic
-    koester = transitions.koester # Transition region between atlas9 and KoesterWD
+    wmbasic = table.transitions.wmbasic # Transition region between atlas9 and wmbasic
 
-    # If statement for high Mdot -> WMbasic library
+    # If statement for high Mdot -> WMbasic library. Below the WM-basic temperature range, and on the cool side of
+    # the transition, use the windless libraries (PHOENIX, ATLAS9, Koester) rather than ATLAS9 alone: the mass-loss
+    # model gives Mdot above the transition for all luminous stars, including red supergiants, which need PHOENIX.
     if Mdot >= last(wmbasic.Mdot)
-        # if Teff >= first(wmbasic.Teff)
-        #     return tables.wmbasic(Teff, logg, Mdot)
-        # else # Temperature too low, use atlas9
-        #     return tables.atlas9(Teff, logg)
-        # end
         if Teff <= first(wmbasic.Teff)
-            return tables.atlas9(Teff, logg)
+            return _static_interp(table, Teff, logg)
         elseif Teff >= last(wmbasic.Teff)
             return tables.wmbasic(Teff, logg, Mdot)
         else
             # Interpolate in log(Teff) only
-            r1, r2 = tables.atlas9(Teff, logg), tables.wmbasic(Teff, logg, Mdot)
+            r1, r2 = _static_interp(table, Teff, logg), tables.wmbasic(Teff, logg, Mdot)
             return interp1d(log10(Teff), log10(first(wmbasic.Teff)), log10(last(wmbasic.Teff)), r1, r2)
         end
     elseif Mdot >= first(wmbasic.Mdot)
-        if Teff <= first(wmbasic.Teff) # Temperature too low, use atlas9
-            return tables.atlas9(Teff, logg)
+        if Teff <= first(wmbasic.Teff) # Too cool for WM-basic
+            return _static_interp(table, Teff, logg)
         elseif Teff >= last(wmbasic.Teff)
             # Interpolate only in Mdot
-            r1, r2 = tables.atlas9(Teff, logg), tables.wmbasic(Teff, logg, Mdot)
+            r1, r2 = _static_interp(table, Teff, logg), tables.wmbasic(Teff, logg, Mdot)
             return interp1d(log10(Mdot), log10(first(wmbasic.Mdot)), log10(last(wmbasic.Mdot)), r1, r2)
         else
             # For interpolating between two dimensions, just do 1-D interpolation twice, then average results
             # since we aren't doing "real" 2-D interpolation with 4 points -- just have 2 points and want to weight
             # the result based on how close to the edges (4 points) the single (Teff, logg) point is
-            r1, r2 = tables.atlas9(Teff, logg), tables.wmbasic(Teff, logg, Mdot)
+            r1, r2 = _static_interp(table, Teff, logg), tables.wmbasic(Teff, logg, Mdot)
             i1 = interp1d(log10(Teff), log10(first(wmbasic.Teff)), log10(last(wmbasic.Teff)), r1, r2)
             i2 = interp1d(log10(Mdot), log10(first(wmbasic.Mdot)), log10(last(wmbasic.Mdot)), r1, r2)
             # return @. (i1 + i2) / 2
             return interp2d(log10(Teff), log10(Mdot), log10(wmbasic.Teff[1]), log10(wmbasic.Teff[2]), log10(wmbasic.Mdot[1]), log10(wmbasic.Mdot[2]), r1, i2, i1, r2)
         end
     end
+    return _static_interp(table, Teff, logg)
+end
+# BCs from the windless atmosphere libraries (PHOENIX, ATLAS9, and KoesterWD) and the transitions between them
+function _static_interp(table::YBCTable, Teff::dtype, logg::dtype)
+    tables = table.tables
+    koester = table.transitions.koester # Transition region between atlas9 and KoesterWD
 
     # The temperature transition region for the Koester white dwarf library
     # overlaps with the temperature transition region between atlas + phoenix.
