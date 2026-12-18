@@ -50,6 +50,14 @@ let model = Bjorklund2021MassLoss(), logL = collect(range(3.0, 6.5; length=50))
         @test _parse_Mdot((logL = l, Z = Zval), model) == model.(Zval, l)
     end
 end
+# Stars too cool for WM-basic get the windless (PHOENIX, ATLAS9, Koester) BCs for any Mdot; luminous cool stars like
+# red supergiants have mass-loss rates above the WM-basic transition but were previously given ATLAS9 BCs
+let table = grid(-0.5, 0.0)
+    for (Teff, logg) in ((3800.0, 0.5), (6000.0, 1.0), (15_000.0, 7.0)), Mdot in (1e-8, 1e-6, 1e-4)
+        @test table(Teff, logg, Mdot) == table(Teff, logg, 0.0)
+    end
+    @test table(3800.0, 0.5, 1e-6) == table.tables.phoenix(3800.0, 0.5)
+end
 # Test that, for extrapolated [M/H], each constituent table has
 # either correct MH (for PHOENIX, which reaches -4)
 # or MH == grid minimum for library
